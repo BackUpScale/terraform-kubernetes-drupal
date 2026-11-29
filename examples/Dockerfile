@@ -4,6 +4,10 @@
 # confirm the PHP version actually changed with
 # `docker run --rm webdevops/php-nginx:8.4 php --version`; Hub timestamps and
 # digest churn alone do not indicate a new PHP release.
+# No USER instruction on purpose (kics "Missing User Instruction"): the base
+# image's supervisord must start as root to run the nginx and php-fpm masters,
+# which each drop privileges to the application user for their workers.
+# kics-scan disable=fd54f200-402c-4333-a5a4-36ef6709af2f
 FROM webdevops/php-nginx:8.4@sha256:9d23e38bb909caf91653d3c77bf611fdf1fe9d4da2e19404acf624f9ae38b640
 
 RUN DEBIAN_FRONTEND=noninteractive apt-get update && apt-get install -y tzdata mariadb-client
