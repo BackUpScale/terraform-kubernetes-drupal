@@ -42,6 +42,18 @@ resource "kubernetes_cron_job_v1" "drupal_cron" {
                   drop = ["ALL"]
                 }
               }
+              # A single curl: the bounds exist so a wedged request can never
+              # compete for resources with the workloads this cron pings.
+              resources {
+                limits = {
+                  cpu    = "100m"
+                  memory = "64Mi"
+                }
+                requests = {
+                  cpu    = "10m"
+                  memory = "16Mi"
+                }
+              }
               env {
                 name = "CRON_KEY"
                 value_from {
