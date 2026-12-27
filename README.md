@@ -217,14 +217,27 @@ backup_drupal_db:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
   script:
-    - >
-      apk add --no-cache
-      --repository=https://dl-cdn.alpinelinux.org/alpine/edge/main
-      --repository=https://dl-cdn.alpinelinux.org/alpine/edge/community
-      --repository=https://dl-cdn.alpinelinux.org/alpine/edge/testing
-      b2-tools
+    # Install a pinned B2 CLI release from PyPI; needs Python in the job
+    # image (alpine/k8s has it). Alpine packages the CLI only in
+    # edge/testing, where it is uninstallable whenever edge's Python moves
+    # ahead of the package rebuild.
+    - python3 -m venv /opt/b2
+    - /opt/b2/bin/pip install --quiet --no-cache-dir "b2==5.0.4"
+    - export PATH="/opt/b2/bin:$PATH"
     - kubectl config use-context mygroup/myproject:prod  # group/project:agent
-    - kubectl --namespace=$DRUPAL_NAMESPACE exec deploy/drupal -- sh -c 'drush sql-dump' | gzip > "$DRUPAL_DB_DUMP_SOURCE_PATH"
+    # Dump inside the pod, copy the file out, and compare checksums instead
+    # of redirecting the dump through `kubectl exec`, whose stream can stall
+    # or silently truncate (see "Dumping a database" above). The timeouts
+    # turn a stalled stream into a failed job.
+    - POD=$(kubectl --namespace=$DRUPAL_NAMESPACE get pods --selector=app=drupal --field-selector=status.phase=Running --output=jsonpath='{.items[0].metadata.name}')
+    # /tmp is shared pod state; the job ID keeps concurrent runs from
+    # overwriting each other's dumps.
+    - DUMP="/tmp/db-backup-$CI_JOB_ID.sql"
+    - timeout 600 kubectl --namespace=$DRUPAL_NAMESPACE exec "$POD" -- drush sql:dump --gzip --result-file="$DUMP"
+    - timeout 600 kubectl --namespace=$DRUPAL_NAMESPACE cp --retries=3 "$POD:$DUMP.gz" "$DRUPAL_DB_DUMP_SOURCE_PATH"
+    - REMOTE_SUM=$(timeout 120 kubectl --namespace=$DRUPAL_NAMESPACE exec "$POD" -- sh -c "sha256sum $DUMP.gz | cut -d' ' -f1 && rm $DUMP.gz")
+    - LOCAL_SUM=$(sha256sum "$DRUPAL_DB_DUMP_SOURCE_PATH" | cut -d" " -f1)
+    - test "$REMOTE_SUM" = "$LOCAL_SUM"
     - b2 account authorize "$B2_ID" "$B2_KEY"
     - b2 file upload --no-progress "$DRUPAL_DB_BACKUP_BUCKET" "$DRUPAL_DB_DUMP_SOURCE_PATH" "$DRUPAL_DB_DUMP_UPLOAD_FOLDER/db-$(date +%FT%T%Z).sql.gz"
 ```
