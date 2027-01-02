@@ -81,6 +81,10 @@ resource "kubectl_manifest" "mariadb_cluster" {
         size: ${var.drupal_db_storage_size}
         storageClassName: ${var.db_storage_class}
       replicas: ${var.mariadb_number_of_replicas}
+%{~if var.mariadb_anti_affinity_enabled}
+      affinity:
+        antiAffinityEnabled: true
+%{~endif}
       replication:
         enabled: true
         primary:

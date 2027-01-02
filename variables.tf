@@ -208,6 +208,11 @@ variable "mariadb_number_of_replicas" {
   type        = number
   default     = 3
 }
+variable "mariadb_anti_affinity_enabled" {
+  description = "Require every database pod to run on a different node (spec.affinity.antiAffinityEnabled), so that losing or draining one node takes down at most one of them. It is a hard scheduling rule: the cluster needs at least as many schedulable nodes as mariadb_number_of_replicas, or the surplus pods stay Pending. Changing it alters the pod template, so the operator restarts the database pods one at a time (replicas first, then the primary after a switchover)."
+  type        = bool
+  default     = false
+}
 variable "mariadb_auto_failover_delay" {
   description = "How long the operator waits before promoting a new primary after a primary liveness failure. A non-zero value lets a transient blip recover before a failover, which would otherwise strand the primary's last un-replicated commit and crash-loop it under GTID strict mode."
   type        = string
